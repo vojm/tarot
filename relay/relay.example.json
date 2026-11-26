@@ -1,0 +1,16 @@
+{
+  "mode": "native",
+  "dataDir": "C:/Users/YOUR_NAME/AgentRelayState",
+  "port": 4317,
+  "maxRounds": 3,
+  "projects": [
+    {
+      "name": "My app",
+      "directory": "C:/projects/my-app",
+      "checks": [["node", "--test"]],
+      "checksConfirmed": true,
+      "contextFiles": ["README.md", "src/index.mjs"],
+      "protectedPaths": ["src/auth", "migrations"]
+    }
+  ]
+}
