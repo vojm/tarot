@@ -15,16 +15,18 @@ if (-not (Test-Path -LiteralPath (Join-Path $Source 'plugin.json'))) {
   throw "Plugin source not found at $Source"
 }
 
-if (Test-Path -LiteralPath $Destination) {
-  Remove-Item -LiteralPath $Destination -Recurse -Force
-}
-
 New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-Copy-Item -Path (Join-Path $Source '*') -Destination $Destination -Recurse -Force
 
-# Clean any __pycache__ folders so the installed bundle stays tidy
-Get-ChildItem -Path $Destination -Directory -Recurse -Filter '__pycache__' -ErrorAction SilentlyContinue |
-  Remove-Item -Recurse -Force
+# Overwrite files in-place instead of deleting the whole directory (avoids Windows file-watcher locks).
+Get-ChildItem -Path $Source -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__' } | ForEach-Object {
+  $rel = $_.FullName.Substring($Source.Length + 1)
+  $target = Join-Path $Destination $rel
+  $targetDir = Split-Path -Parent $target
+  if (-not (Test-Path -LiteralPath $targetDir)) {
+    New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+  }
+  Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+}
 
 Write-Host "Installed The Tarot Club plugin to: $Destination"
 Write-Host "Toggle or inspect it in Antigravity Customizations / Plugins."
