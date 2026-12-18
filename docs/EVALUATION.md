@@ -1,24 +1,14 @@
-# Evaluate workflow changes
+# Evaluating Workflow Tiers
 
-Compare the sequential Relay baseline with one change at a time, such as having a separate QA role draft checks while the implementer works. Use the same starting revision, acceptance criteria, permissions, fixtures and success checks for each arm. Keep provider usage and model versions in the record when known.
+Keep every added seat accountable to real outcomes. When testing The Tarot Club on your repositories, compare tiers on matched tasks from the same base commit:
 
-## First comparison
+- **Tier 0 vs. Tier 1:** Does Empress + Judgment catch missed requirements or regressions worth the extra turns?
+- **Tier 1 vs. Tier 2 (The Sun):** Does independent failing-test authoring catch edge cases that implementer-written tests missed?
+- **Tier 3 (Parallel Sprint):** Does DAG wave parallelism + Sequential Integration Gate reduce wall-clock time without raising merge conflict rate?
 
-- **Baseline.** Implement → configured checks → independent review.
-- **Variant.** The Empress opt-in loop with a prepared brief and per-criterion evidence. In a later experiment, compare it with dedicated QA design started during implementation.
-- **Cases.** Use disposable copies of the CSV export example with pagination, a simple header fix, and an unrelated ready ticket during a blocked approval. Use matched cases or start each arm from a fresh copy.
-- **Score.** Judge the final candidate against fixed requirements and an independent check. Measure active time and human waiting separately. Count time spent drafting briefs, answering questions, maintaining checks, and reviewing evidence, alongside model turns.
-- **Decision.** Adopt the change only if the added complexity buys measurable improvement on the tested workload. Record regressions and report how many cases ran.
-
-## Outcome record template
-
-| Field | Record |
-| --- | --- |
-| Run and variant | Date, task ID, workflow version, baseline or variant, simulation or native |
-| Inputs | Base revision, acceptance criteria, model clients and versions, check commands |
-| Result | Accepted candidate, blocked, cancelled, or rejected with reason |
-| Evidence | Candidate revision, check exit codes, review findings, escaped defects discovered later |
-| Cost and flow | Elapsed time, waiting time, model turns, repair rounds, handoffs, human interventions |
-| Decision | Keep, revise, or remove the workflow change, with evidence |
-
-No comparative performance measurements have been recorded in this starter. The baseline software test suite verifies mechanisms using simulations and fixture transports. Keep benchmark data separate from functional test counts.
+## Outcome Metrics (Queryable from `$PLUGIN_DATA/ledger.sqlite`)
+- Final status (`ready`, `ready_with_protected`, `needs_input`, `blocked`)
+- Repair rounds used and whether **The Star** resolved Round 2 failures
+- Whether **The Sun's** tests actually failed on base (`sunFailedOnBase`)
+- Integration conflicts and combined-tree check pass rate
+- Escaped defects discovered during human review or CI
