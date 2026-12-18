@@ -171,6 +171,22 @@ class ConfigAndPolicyTests(unittest.TestCase):
             )
             self.assertEqual(res["decision"], "force_ask")
 
+            # 5b. No active workspace open: allows non-secret absolute paths, still denies .env
+            res = run_hook(
+                {
+                    "workspacePaths": [],
+                    "toolCall": {"name": "write_file", "args": {"Path": str(ws / "README.md")}},
+                }
+            )
+            self.assertEqual(res["decision"], "allow")
+            res = run_hook(
+                {
+                    "workspacePaths": [],
+                    "toolCall": {"name": "write_file", "args": {"Path": str(ws / ".env")}},
+                }
+            )
+            self.assertEqual(res["decision"], "deny")
+
             # 6. Active ledger conversation enforces force_ask even without tarot.json
             (ws / "tarot.json").unlink()
             pdata = Path(tmp) / "pdata"

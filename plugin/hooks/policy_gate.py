@@ -97,6 +97,8 @@ def evaluate_pre_tool_use(payload: dict[str, Any]) -> dict[str, Any]:
             return {"decision": "allow"}
 
         repo_root = _find_matching_workspace(target_path, payload)
+        if repo_root is None and Path(target_path).is_absolute():
+            return {"decision": "allow"}
         cfg = None
         if repo_root:
             try:
