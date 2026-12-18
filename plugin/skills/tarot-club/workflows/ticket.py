@@ -1,4 +1,4 @@
-"""Antigravity run_workflow entrypoint for Tier 1–2 Tarot Club tickets."""
+"""Antigravity run_workflow entrypoint for Tier 1–2 Tarot tickets."""
 
 from __future__ import annotations
 
@@ -6,7 +6,22 @@ import json
 import sys
 from pathlib import Path
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+
+def _resolve_plugin_root() -> Path:
+    if args.get("pluginRoot"):
+        return Path(str(args["pluginRoot"])).resolve()
+    if "__file__" in globals():
+        return Path(__file__).resolve().parents[3]
+    for candidate in (
+        Path.home() / ".gemini" / "config" / "plugins" / "tarot-club",
+        Path.home() / ".gemini" / "config" / "plugins" / "tarot",
+    ):
+        if (candidate / "lib" / "engine.py").is_file():
+            return candidate
+    raise RuntimeError("Could not locate Tarot plugin root; pass Args.pluginRoot.")
+
+
+PLUGIN_ROOT = _resolve_plugin_root()
 if str(PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(PLUGIN_ROOT))
 
@@ -19,12 +34,13 @@ if not objective:
 
 
 async def _run_agent(prompt, schema, role, type_name="self", workspace="inherit", model="inherit"):
+    effective_ws = workspace if WORKSPACES else "inherit"
     return await agent(
         prompt,
         schema=schema,
         role=role,
         type_name=type_name,
-        workspace=workspace,
+        workspace=effective_ws,
         model=model,
     )
 
