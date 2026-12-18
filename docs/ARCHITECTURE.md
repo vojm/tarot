@@ -16,12 +16,14 @@ The Tarot Club runs as a self-contained **Antigravity Plugin** ([`plugin/`](../p
 | **Evidence Ledger** | `plugin/lib/ledger.py` | SQLite WAL database (`$PLUGIN_DATA/ledger.sqlite`) with secret redaction |
 | **Workflow Engine** | `plugin/lib/engine.py`, `workflows/ticket.py`, `workflows/sprint.py` | Drives Tier 1–2 tickets and Tier 3 parallel DAG sprints via Antigravity `run_workflow` |
 
-## Why Isolated Workspaces + Deterministic Verification
+## Why Isolated Workspaces + Deterministic Verification (v1.1)
 
-- Writing seats (**The Magician**, **The Sun**) run with full native tool access inside ephemeral `workspace="share"` workspaces, so real repository dependencies (`node_modules`, `.venv`, Cargo/Go caches) and surgical diffs work out of the box.
-- Before any candidate reaches **Judgment**, the workflow engine applies the patch in a clean detached git worktree, computes the exact `tree_fingerprint`, executes `checks.full` directly (`shell=False`), audits every touched diff header against `classify_path_risk`, and writes check outcomes into SQLite.
+- Writing seats (**The Magician**, **The Sun**) run with full native tool access inside their own dedicated ephemeral detached `git worktree` (`INPUT.workerDir`), so real repository dependencies work out of the box, your `main` working tree is never dirtied (even when no workspace is open), and the engine deterministically extracts `git diff` from `workerDir` without requiring agents to serialize giant patches into JSON.
+- On **Tier 2**, **The Sun** and **The Magician** execute **in parallel** (`parallelSun: true`) right after **The Empress** freezes the contract—cutting wall-clock latency while keeping The Sun strictly blind to Magician's implementation.
+- Per-seat model tiering (`models` in `tarot.json`) defaults lighter scoping/review seats (Tier 1 Empress, Tier 1 Judgment, Hanged Man) to `"flash"` while keeping `"inherit"` on Magician, Sun, Star, and Tier 2 Empress/Judgment.
+- Before any candidate reaches **Judgment**, the workflow engine applies the patch in a clean detached git worktree, computes the exact `tree_fingerprint`, executes `checks.full` directly (`shell=False`), audits every touched diff header against `classify_path_risk`, and writes check outcomes into the ledger (SQLite WAL or pure-Python JSON fallback under Windows App Control).
 - **Judgment** runs as a fresh-context read-only `research` agent. Even if Judgment returns `verdict: "complete"`, `assemble_evidence()` downgrades any criterion to `"insufficient"` if its mapped check is missing, mutated the workspace, or failed on that exact candidate tree hash.
 
-## Tier 3 Sequential Integration Gate
+## Tier 3 Progressive Wave Integration Gate
 
-Parallel workers never write to the same branch. `validate_sprint_dag()` splits tickets with overlapping `ownedPaths` into separate waves. After parallel waves complete, `integrate_sprint_patches()` creates a clean integration branch (`tarot/sprint-<id>`), applies verified patches one commit at a time in topological order, isolates any conflicting ticket cleanly without corrupting already-applied commits, and re-runs `checks.full` on the combined tree.
+Parallel workers never write to the same branch. `validate_sprint_dag()` splits tickets with overlapping `ownedPaths` into separate waves. After each wave finishes, `integrate_wave_patches()` commits that wave's verified patches sequentially onto `tarot/sprint-<id>` *before* the next wave launches—so downstream waves branch directly from real committed upstream code while isolating any conflicting ticket cleanly and running `checks.full` on the combined integrated tree.

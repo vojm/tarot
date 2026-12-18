@@ -29,6 +29,18 @@ PROTECTED_CATEGORY_RE = re.compile(
 EXECUTABLE_EXT_RE = re.compile(r"\.(ps1|cmd|bat|sh|exe|dll)$", re.IGNORECASE)
 WINDOWS_RESERVED_RE = re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$", re.IGNORECASE)
 
+VALID_MODEL_TIERS = {"inherit", "flash_lite", "flash", "pro"}
+DEFAULT_SEAT_MODELS: dict[str, str] = {
+    "empressTier1": "flash",
+    "empressTier2": "inherit",
+    "hangedMan": "flash",
+    "magician": "inherit",
+    "sun": "inherit",
+    "star": "inherit",
+    "judgmentTier1": "flash",
+    "judgmentTier2": "inherit",
+}
+
 
 @dataclass
 class RepoConfig:
@@ -41,6 +53,17 @@ class RepoConfig:
     strict_policy: bool = True
     integration_branch_prefix: str = "tarot/sprint-"
     detected_stack: str = "unknown"
+    models: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_SEAT_MODELS))
+    parallel_sun: bool = True
+
+    def model_for(self, seat: str, tier: int = 1) -> str:
+        if seat == "empress":
+            key = "empressTier2" if tier >= 2 else "empressTier1"
+            return self.models.get(key, DEFAULT_SEAT_MODELS[key])
+        if seat == "judgment":
+            key = "judgmentTier2" if tier >= 2 else "judgmentTier1"
+            return self.models.get(key, DEFAULT_SEAT_MODELS[key])
+        return self.models.get(seat, DEFAULT_SEAT_MODELS.get(seat, "inherit"))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -55,6 +78,8 @@ class RepoConfig:
             "strictPolicy": self.strict_policy,
             "integrationBranchPrefix": self.integration_branch_prefix,
             "detectedStack": self.detected_stack,
+            "models": dict(self.models),
+            "parallelSun": self.parallel_sun,
         }
 
 
@@ -253,9 +278,29 @@ def load_repo_config(repo_root: str | Path) -> RepoConfig:
         raise ValueError("tarot.json 'maxRounds' must be an integer between 1 and 6.")
 
     strict_policy = bool(raw.get("strictPolicy", True))
+    parallel_sun = bool(raw.get("parallelSun", True))
     prefix = str(raw.get("integrationBranchPrefix", "tarot/sprint-")).strip() or "tarot/sprint-"
     if not re.match(r"^[A-Za-z0-9._/-]+$", prefix):
         raise ValueError("tarot.json 'integrationBranchPrefix' contains invalid git branch characters.")
+
+    models = dict(DEFAULT_SEAT_MODELS)
+    raw_models = raw.get("models")
+    if raw_models is not None:
+        if not isinstance(raw_models, dict):
+            raise ValueError("tarot.json 'models' must be a JSON object mapping seat names to model tiers.")
+        for k, v in raw_models.items():
+            if not isinstance(v, str) or v not in VALID_MODEL_TIERS:
+                raise ValueError(f"Invalid model tier for seat '{k}': {v!r} (expected one of {sorted(VALID_MODEL_TIERS)})")
+            if k == "empress":
+                models["empressTier1"] = v
+                models["empressTier2"] = v
+            elif k == "judgment":
+                models["judgmentTier1"] = v
+                models["judgmentTier2"] = v
+            elif k in DEFAULT_SEAT_MODELS:
+                models[k] = v
+            else:
+                raise ValueError(f"Unknown seat name in tarot.json 'models': {k!r}")
 
     return RepoConfig(
         repo_root=str(root),
@@ -267,4 +312,6 @@ def load_repo_config(repo_root: str | Path) -> RepoConfig:
         strict_policy=strict_policy,
         integration_branch_prefix=prefix,
         detected_stack=stack,
+        models=models,
+        parallel_sun=parallel_sun,
     )

@@ -176,11 +176,49 @@ def _apply_patch(work_dir: Path, patch_text: str, three_way: bool = False) -> tu
     return (True, "")
 
 
-def _remove_worktree(repo_root: Path, wt_dir: Path) -> None:
-    _run(["git", "worktree", "remove", "--force", str(wt_dir)], cwd=repo_root, timeout_s=30)
-    if wt_dir.exists():
-        shutil.rmtree(wt_dir, ignore_errors=True)
-    _run(["git", "worktree", "prune"], cwd=repo_root, timeout_s=15)
+def remove_worktree(repo_root: str | Path, wt_dir: str | Path) -> None:
+    root = Path(repo_root).resolve()
+    wt = Path(wt_dir)
+    _run(["git", "worktree", "remove", "--force", str(wt)], cwd=root, timeout_s=30)
+    if wt.exists():
+        shutil.rmtree(wt, ignore_errors=True)
+    _run(["git", "worktree", "prune"], cwd=root, timeout_s=15)
+
+
+_remove_worktree = remove_worktree
+
+
+def create_worker_worktree(
+    repo_dir: str | Path,
+    base_ref: str = "HEAD",
+    prefix: str = "tarot-worker-",
+) -> Path:
+    """Create an isolated detached git worktree at base_ref for a single worker agent."""
+    root = find_git_root(repo_dir)
+    wt_dir = Path(tempfile.mkdtemp(prefix=prefix))
+    wt_dir.rmdir()
+    add = _run(["git", "worktree", "add", "--detach", str(wt_dir), base_ref], cwd=root, timeout_s=30)
+    if add.returncode != 0:
+        raise GitError(f"Failed to create worker worktree at {base_ref}: {add.stderr.strip()}")
+    return wt_dir
+
+
+def extract_worktree_patch(wt_dir: str | Path, base_ref: str = "HEAD") -> str:
+    """Deterministically extract a clean LF unified git diff (including new files) from a worker worktree."""
+    wt = Path(wt_dir)
+    _run(["git", "add", "-N", "."], cwd=wt, timeout_s=20)
+    diff_res = _run(["git", "diff", base_ref], cwd=wt, timeout_s=30)
+    return (diff_res.stdout or "").replace("\r\n", "\n")
+
+
+def init_sprint_branch(repo_dir: str | Path, branch_name: str, base_ref: str = "HEAD") -> str:
+    """Create or reset a clean sprint integration branch at base_ref without touching the working tree."""
+    root = find_git_root(repo_dir)
+    res = _run(["git", "branch", "-f", branch_name, base_ref], cwd=root, timeout_s=20)
+    if res.returncode != 0:
+        raise GitError(f"Failed to initialize sprint branch {branch_name}: {res.stderr.strip()}")
+    rev = _run(["git", "rev-parse", branch_name], cwd=root, timeout_s=15)
+    return rev.stdout.strip() if rev.returncode == 0 else current_head(root)
 
 
 def verify_patch_in_worktree(
@@ -189,18 +227,14 @@ def verify_patch_in_worktree(
     full_checks: list[list[str]],
     test_patch_text: str = "",
     timeout_s: int = 180,
+    base_ref: str = "HEAD",
 ) -> dict[str, Any]:
     """
-    Apply a candidate patch (and optional Sun test patch) inside an ephemeral detached worktree,
-    compute the exact candidate tree hash, run all configured full checks, and clean up.
+    Apply a candidate patch (and optional Sun test patch) inside an ephemeral detached worktree
+    at base_ref, compute the exact candidate tree hash, run all configured full checks, and clean up.
     """
     root = find_git_root(repo_dir)
-    wt_dir = Path(tempfile.mkdtemp(prefix="tarot-verify-"))
-    # Remove empty directory so `git worktree add` can create it cleanly.
-    wt_dir.rmdir()
-    add = _run(["git", "worktree", "add", "--detach", str(wt_dir), "HEAD"], cwd=root, timeout_s=30)
-    if add.returncode != 0:
-        raise GitError(f"Failed to create verification worktree: {add.stderr.strip()}")
+    wt_dir = create_worker_worktree(root, base_ref=base_ref, prefix="tarot-verify-")
 
     try:
         sun_failed_on_base = None
@@ -215,7 +249,7 @@ def verify_patch_in_worktree(
                     "diff": "",
                     "sunFailedOnBase": None,
                 }
-            # Verify The Sun's adversarial test actually catches the bug/missing feature on base HEAD.
+            # Verify The Sun's adversarial test actually catches the bug/missing feature on base_ref.
             if full_checks:
                 base_results = run_checks(wt_dir, full_checks, timeout_s=timeout_s)
                 sun_failed_on_base = any(r["exitCode"] != 0 for r in base_results)
@@ -231,9 +265,8 @@ def verify_patch_in_worktree(
                 "sunFailedOnBase": sun_failed_on_base,
             }
 
-        # Stage intent-to-add for any newly created files so `git diff HEAD` captures everything.
-        _run(["git", "add", "-N", "."], cwd=wt_dir, timeout_s=20)
-        diff_res = _run(["git", "diff", "HEAD"], cwd=wt_dir, timeout_s=30)
+        # Stage intent-to-add for any newly created files so `git diff base_ref` captures everything.
+        diff_text = extract_worktree_patch(wt_dir, base_ref=base_ref)
         candidate_hash = tree_fingerprint(wt_dir)
         checks = run_checks(wt_dir, full_checks, timeout_s=timeout_s) if full_checks else []
 
@@ -242,11 +275,104 @@ def verify_patch_in_worktree(
             "applyError": None,
             "candidateTreeHash": candidate_hash,
             "checks": checks,
-            "diff": diff_res.stdout,
+            "diff": diff_text,
             "sunFailedOnBase": sun_failed_on_base,
         }
     finally:
-        _remove_worktree(root, wt_dir)
+        remove_worktree(root, wt_dir)
+
+
+def integrate_wave_patches(
+    repo_dir: str | Path,
+    branch_name: str,
+    wave_tickets: list[dict[str, Any]],
+    full_checks: list[list[str]],
+    *,
+    prior_conflicts: set[str] | None = None,
+    prior_skipped: set[str] | None = None,
+    run_checks_now: bool = True,
+    timeout_s: int = 180,
+) -> dict[str, Any]:
+    """
+    Progressive Wave Integration Gate:
+    Checks out an existing sprint branch in a temporary worktree, applies one wave's verified
+    ticket patches sequentially as commits, isolates conflicts without corrupting applied commits,
+    and optionally runs full_checks on the combined tree.
+    """
+    root = find_git_root(repo_dir)
+    wt_dir = Path(tempfile.mkdtemp(prefix="tarot-wave-"))
+    wt_dir.rmdir()
+    add = _run(["git", "worktree", "add", str(wt_dir), branch_name], cwd=root, timeout_s=30)
+    if add.returncode != 0:
+        raise GitError(f"Failed to attach worktree to sprint branch {branch_name}: {add.stderr.strip()}")
+
+    applied: list[str] = []
+    conflicts: list[dict[str, str]] = []
+    skipped: list[str] = []
+    blocked_ids = set(prior_conflicts or ()) | set(prior_skipped or ())
+
+    try:
+        for item in wave_tickets:
+            tid = item["id"]
+            title = item.get("title", tid)
+            patch_text = item.get("patch", "")
+            deps = item.get("dependsOn", [])
+
+            if any(d in blocked_ids or d in {c["id"] for c in conflicts} or d in skipped for d in deps):
+                skipped.append(tid)
+                continue
+
+            if not patch_text or not patch_text.strip():
+                applied.append(tid)
+                continue
+
+            ok, err = _apply_patch(wt_dir, patch_text, three_way=False)
+            if not ok:
+                _run(["git", "reset", "--hard", "HEAD"], cwd=wt_dir, timeout_s=20)
+                _run(["git", "clean", "-fd"], cwd=wt_dir, timeout_s=20)
+                conflicts.append({"id": tid, "error": err})
+                continue
+
+            _run(["git", "add", "-A"], cwd=wt_dir, timeout_s=20)
+            commit = _run(
+                [
+                    "git",
+                    "-c",
+                    "user.name=Tarot Club Integration Gate",
+                    "-c",
+                    "user.email=tarot-club@local",
+                    "commit",
+                    "-m",
+                    f"tarot({tid}): {title}",
+                ],
+                cwd=wt_dir,
+                timeout_s=30,
+            )
+            if commit.returncode != 0:
+                _run(["git", "reset", "--hard", "HEAD"], cwd=wt_dir, timeout_s=20)
+                conflicts.append({"id": tid, "error": commit.stderr.strip() or commit.stdout.strip()})
+                continue
+            applied.append(tid)
+
+        integrated_head = current_head(wt_dir)
+        integrated_tree_hash = tree_fingerprint(wt_dir)
+        checks = run_checks(wt_dir, full_checks, timeout_s=timeout_s) if (run_checks_now and full_checks) else []
+        all_passed = (not run_checks_now) or (
+            bool(checks) and all(c["exitCode"] == 0 and not c["mutatedWorkspace"] for c in checks)
+        )
+
+        return {
+            "branch": branch_name,
+            "head": integrated_head,
+            "treeHash": integrated_tree_hash,
+            "appliedTickets": applied,
+            "conflicts": conflicts,
+            "skippedTickets": skipped,
+            "checks": checks,
+            "integrationPassed": all_passed and not conflicts and not skipped,
+        }
+    finally:
+        remove_worktree(root, wt_dir)
 
 
 def integrate_sprint_patches(

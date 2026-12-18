@@ -2,7 +2,7 @@
 
 An adaptive, zero-dependency engineering workflow packaged as a native **Antigravity Plugin**. Give the club a goal—it routes the work to the smallest intensity tier that safely verifies it, freezes acceptance criteria before edits, enforces protected-path boundaries, and returns independently audited patches or integrated sprint branches.
 
-**Status (v1.0 · Antigravity-Native).** Replaces the legacy standalone `relay/` Codex/Claude CLI prototype (preserved in git history) with native Antigravity primitives: `plugin.json`, `hooks.json` (`PreToolUse`, `PostToolUse`, `Stop`), `run_workflow` Python orchestration (`ticket.py`, `sprint.py`), isolated `workspace="share"` workers, and a zero-dependency SQLite WAL evidence ledger.
+**Status (v1.1 · Antigravity-Native).** Replaces the legacy standalone `relay/` Codex/Claude CLI prototype (preserved in git history) with native Antigravity primitives: `plugin.json`, `hooks.json` (`PreToolUse`, `PostToolUse`, `Stop`), `run_workflow` Python orchestration (`ticket.py`, `sprint.py`), parallel **The Sun || The Magician** Tier 2 execution, per-seat model tiering, dedicated per-worker detached git worktrees with progressive Tier 3 wave integration, and a zero-dependency SQLite WAL / pure-Python JSON evidence ledger.
 
 ```mermaid
 flowchart TD

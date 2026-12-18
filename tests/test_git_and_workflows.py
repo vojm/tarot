@@ -318,7 +318,7 @@ class GitAndWorkflowTests(unittest.TestCase):
                         "tickets": [
                             {"id": "T1", "title": "Add sub", "objective": "add sub()", "tier": 1, "dependsOn": [], "ownedPaths": ["src/math_ops.py"], "acceptanceHints": []},
                             {"id": "T2", "title": "Polish greet", "objective": "polish greet()", "tier": 1, "dependsOn": [], "ownedPaths": ["src/greet.py"], "acceptanceHints": []},
-                            {"id": "T3", "title": "Conflicting tweak", "objective": "tweak add()", "tier": 1, "dependsOn": ["T1"], "ownedPaths": ["src/math_ops.py"], "acceptanceHints": []},
+                            {"id": "T3", "title": "Conflicting tweak", "objective": "tweak add()", "tier": 1, "dependsOn": [], "ownedPaths": ["src/rogue_claim.py"], "acceptanceHints": []},
                             {"id": "T4", "title": "Downstream of T3", "objective": "uses T3", "tier": 1, "dependsOn": ["T3"], "ownedPaths": ["src/other.py"], "acceptanceHints": []},
                         ],
                     }

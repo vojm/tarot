@@ -52,6 +52,7 @@ result = await run_ticket_workflow(
     tier_hint=int(args.get("tierHint", 1)),
     conversation_id=args.get("conversationId") or CONVERSATION_ID,
     agent_fn=_run_agent,
+    parallel_fn=parallel,
     phase_fn=phase,
     log_fn=log,
 )
