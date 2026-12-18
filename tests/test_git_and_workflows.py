@@ -370,7 +370,8 @@ class GitAndWorkflowTests(unittest.TestCase):
 
     def test_plugin_manifests_hooks_and_workflow_scripts_parse(self) -> None:
         manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["name"], "tarot-club")
+        self.assertEqual(manifest["name"], "tarot")
+        self.assertEqual(manifest["displayName"], "Tarot")
         self.assertEqual(len(manifest["suggestedPrompts"]), 3)
         allowed_keys = {
             "name", "description", "logo", "suggestedPrompts",
