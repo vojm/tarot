@@ -368,7 +368,7 @@ class EvidenceLedger:
 
     def save_patch_artifact(self, run_id: str, patch_text: str, suffix: str = "patch") -> Path:
         out = self.patches_dir / f"{run_id}.{suffix}"
-        out.write_text(patch_text, encoding="utf-8")
+        out.write_text(patch_text.replace("\r\n", "\n"), encoding="utf-8", newline="\n")
         return out
 
     def is_active_conversation(self, conversation_id: str) -> bool:
