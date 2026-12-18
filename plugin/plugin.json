@@ -1,0 +1,11 @@
+{
+  "name": "tarot",
+  "displayName": "Tarot",
+  "version": "1.0.0",
+  "description": "Adaptive multi-tier coding workflow for Antigravity: frozen acceptance criteria (The Empress), isolated implementation (The Magician), adversarial QA (The Sun), root-cause debugging (The Star), independent per-criterion review (Judgment), and parallel sprint DAG integration (The Hanged Man).",
+  "suggestedPrompts": [
+    "Run a Tarot Club ticket to fix a bug or build a feature with frozen acceptance criteria and independent review",
+    "Run a Tier 2 Tarot Club high-risk ticket with The Sun writing failing regression tests first",
+    "Plan and execute a Tier 3 Tarot Club parallel sprint across multiple tickets with an integration gate"
+  ]
+}

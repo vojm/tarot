@@ -1,0 +1,39 @@
+{
+  "tarot-policy-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/policy_gate.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "tarot-evidence-ledger": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/evidence_ledger.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "tarot-stop-guard": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 hooks/stop_guard.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -1,43 +1,62 @@
 # The Tarot Club
 
-A proposed sprint workflow for local coding agents, built around Agent Relay. Give the team a goal, let specialists pick up scoped work, and come back to tested changes and the decisions that need you.
+An adaptive, zero-dependency engineering workflow packaged as a native **Antigravity Plugin**. Give the club a goal—it routes the work to the smallest intensity tier that safely verifies it, freezes acceptance criteria before edits, enforces protected-path boundaries, and returns independently audited patches or integrated sprint branches.
 
-**Status.** [Agent Relay v0.2](relay/README.md) runs a sequential loop with checkpoints, an approval inbox, and a local dashboard. Opt in to **The Empress** on any ticket to prepare acceptance criteria, pause for unresolved decisions, and see review evidence per criterion. Parallel sprint scheduling and gathering views are designs. Live Windows and subscription-client behavior still needs verification.
+**Status (v1.0 · Antigravity-Native).** Replaces the legacy standalone `relay/` Codex/Claude CLI prototype (preserved in git history) with native Antigravity primitives: `plugin.json`, `hooks.json` (`PreToolUse`, `PostToolUse`, `Stop`), `run_workflow` Python orchestration (`ticket.py`, `sprint.py`), isolated `workspace="share"` workers, and a zero-dependency SQLite WAL evidence ledger.
 
 ```mermaid
 flowchart TD
-    F["The Fool · goal and authority"] --> W["The World · sprint brief"]
-    W --> E["Empress · brief and verification plan"]
-    E --> R["Agent Relay · queue and policy"]
-    R --> M["Magician · scoped change"]
-    R --> S["Sun · independent checks"]
-    M --> V["Sandbox · test candidate"]
-    S --> V
-    V --> J["Judgment · reviewed revision"]
-    J -->|Evidence complete| O["Candidate for inspection"]
-    J -->|Decision needed| G["Justice · gathering"]
-    G -->|Consequential action| F
-    G -->|Scoped next step| R
+    F["The Fool (You) · Goal & Approvals"] --> S["tarot-club Skill · Tier Router"]
+    S -->|Tier 0: Quick| T0["Single Agent + Checks"]
+    S -->|Tier 1–2: Ticket| E["The Empress · Frozen AC1..ACn"]
+    E -->|Needs input| F
+    E -->|Tier 2| Sun["The Sun · Failing Tests First"]
+    E -->|Tier 1| M["The Magician · Isolated Patch"]
+    Sun --> M
+    M --> V["Worktree Checks + SQLite Ledger"]
+    V -->|Fail Round 2| Star["The Star · Root-Cause Diagnosis"]
+    Star --> M
+    V -->|Pass| J["Judgment · Per-Criterion Audit"]
+    J -->|All supported| O["Verified Patch / Branch"]
+    S -->|Tier 3: Sprint| HM["The Hanged Man · File-Disjoint DAG"]
+    HM --> Par["Parallel Isolated Workers"]
+    Par --> IG["Sequential Integration Gate"]
 ```
 
-An ordinary Relay ticket uses one implementer, configured checks, and an independent reviewer. The Empress adds one planning turn when a brief needs development. Judgment returns evidence for each criterion in the review it already performs. The proposed Club sprint mode would schedule independent tickets together and assign additional seats when they have distinct work.
+## Adaptive Work Intensities
 
-## Explore or try the project
+| Tier | When to Use | What Runs |
+| --- | --- | --- |
+| **Tier 0 · Quick** | Typos, tiny 1-file tweaks | Direct edit + repo check. Zero workflow overhead. |
+| **Tier 1 · Standard** | Daily feature work & normal bugfixes | **Empress** → **Magician** (isolated) → **Checks + Ledger** → **Judgment** |
+| **Tier 2 · High-Risk** | Auth, billing, migrations, subtle bugs | Adds **The Sun** (independent failing tests first) + **The Star** (root-cause escalation on Round 2 failure) |
+| **Tier 3 · Sprint** | Multi-ticket epics & large refactors | **The Hanged Man** (file-disjoint DAG) → parallel Tier 1/2 workers → **Sequential Integration Gate** |
 
-| Start here | What you’ll find |
+## Install on Windows (Global Antigravity Plugin)
+
+Requires **Git** and **Python 3.8+** (`python3` on PATH). Zero npm or pip packages required.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-plugin.ps1
+```
+
+This syncs [`plugin/`](plugin/) into `%USERPROFILE%\.gemini\config\plugins\tarot-club\`. Outside Tarot Club runs (and repos without `tarot.json`), `policy_gate.py` only hard-blocks writes to credential/secret files so casual sessions stay friction-free.
+
+Optionally add a `tarot.json` to any repository root to declare custom `checks.fast`, `checks.full`, and `protectedPaths` (see [`plugin/skills/tarot-club/references/tarot-config.md`](plugin/skills/tarot-club/references/tarot-config.md)). Without it, Node, Python, Rust, Go, and Make projects are auto-detected.
+
+## Run Tests
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+## Documentation
+
+| Doc | Contents |
 | --- | --- |
-| [Architecture](docs/ARCHITECTURE.md) | System, ticket loop, and quota handoff diagrams |
-| [Role contracts](docs/ROLES.md) | Eleven seats, individual outputs, and decision rights |
-| [Sprint brief](docs/SPRINT.md) | A reusable brief plus a worked CSV export ticket |
-| [Delivery coverage](docs/DELIVERY.md) | Development stages covered today and the gaps to close |
-| [Evaluation](docs/EVALUATION.md) | A baseline comparison, outcome record, and adoption criteria |
-| [Roadmap](docs/ROADMAP.md) | What exists today and what to ship next |
-| [GitHub setup](docs/GITHUB.md) | Publish a private repository and keep a reviewable change history |
-
-To explore the baseline on Windows, install Node 22.13 or newer and open **`relay/Start-Demo.cmd`**. It prints a private local dashboard link. The demo uses simulated agent replies and checks and makes no model requests. The bundled source is also an [importable Node library](relay/README.md#import-the-library).
-
-Start a task with **The Empress** checked and use `Improve the greeting [question]` to try a clarification. Answer the question in task details, then inspect the frozen brief and Judgment’s revision evidence.
-
-## Inspiration
-
-[Department of Internal Arguments](https://github.com/ChiefGyk3D/department-of-internal-arguments) separates reusable roles from domain context. [Scrum Around and Find Out](https://github.com/ChiefGyk3D/scrum-around-and-find-out) links work to a board and revises routing based on observed results. This repository applies those ideas to a local runner with persistent state and explicit approval boundaries. The meeting theme comes from *Lord of Mysteries*.
+| [Architecture](docs/ARCHITECTURE.md) | Plugin components, lifecycle hooks, evidence ledger, and integration gate |
+| [Role contracts](docs/ROLES.md) | The 4 core seats + 3 on-demand specialists |
+| [Sprint brief](docs/SPRINT.md) | Tier 3 DAG decomposition, disjoint file ownership, and sequential integration |
+| [Delivery coverage](docs/DELIVERY.md) | How each stage is enforced deterministically vs. by agent review |
+| [Evaluation](docs/EVALUATION.md) | Protocol for benchmarking workflow tiers against a plain baseline |
+| [Roadmap](docs/ROADMAP.md) | Completed overhaul phases and optional future extensions |

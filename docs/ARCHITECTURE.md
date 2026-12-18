@@ -1,80 +1,27 @@
-# Architecture
+# Architecture (Antigravity-Native v1.0)
 
-## System
+The Tarot Club runs as a self-contained **Antigravity Plugin** ([`plugin/`](../plugin/)) with zero third-party runtime dependencies.
 
-The repo guide provides conventions and test commands. The runner prepares the candidate workspace, sends a scoped brief to the selected client, and applies only allowed changes. The dashboard reads the runner’s state and is where you intervene.
+## Component Authority
 
-```mermaid
-flowchart TD
-    H["The Fool · intent and approvals"] <-->|Decisions and findings| D["Dashboard · local control"]
-    D <-->|Task state and events| R["Relay · scheduler and approval checks"]
-    P["Project · instructions and check commands"] --> R
-    R <-->|Scoped proposal or review| A["Claude and Codex clients"]
-    R -->|Allowed changes| W["Isolated candidate copy"]
-    W -->|Exact revision| T["Sandbox · configured checks"]
-    T -->|Exit code and output| R
-    R <-->|Queue and checkpoint| S["SQLite · state and audit trail"]
-```
+| Component | Path | Authority |
+| --- | --- | --- |
+| **Plugin Manifest & Rules** | `plugin/plugin.json`, `plugin/rules/AGENTS.md` | Discovery metadata and minimal always-on guardrails |
+| **Policy Gate (`PreToolUse`)** | `plugin/hooks/policy_gate.py` | Hard-denies credential/secret writes globally; enforces `force_ask` on protected paths when `tarot.json` or an active run is present |
+| **Evidence Recorder (`PostToolUse`)** | `plugin/hooks/evidence_ledger.py` | Records executed commands, exit codes, and git tree hashes into SQLite |
+| **Stop Guard (`Stop`)** | `plugin/hooks/stop_guard.py` | Prevents ending an active Tarot run with unverified workspace edits (respects `continuationActive` so it never loops) |
+| **Config & Risk Policy** | `plugin/lib/config.py` | Loads `tarot.json` or auto-detects Node/Python/Rust/Go/Make `fast` & `full` checks; classifies path risk |
+| **Contracts & DAG Validator** | `plugin/lib/contracts.py` | Enforces JSON schemas, `AC1..ACn` coverage, check-number binding, cycle rejection, and wave overlap splitting |
+| **Git & Integration Gate** | `plugin/lib/git_ops.py` | Full tree fingerprinting (including `.github/`), isolated detached-worktree verification, and sequential sprint integration |
+| **Evidence Ledger** | `plugin/lib/ledger.py` | SQLite WAL database (`$PLUGIN_DATA/ledger.sqlite`) with secret redaction |
+| **Workflow Engine** | `plugin/lib/engine.py`, `workflows/ticket.py`, `workflows/sprint.py` | Drives Tier 1–2 tickets and Tier 3 parallel DAG sprints via Antigravity `run_workflow` |
 
-The runtime has a single active task, local adapter contracts, candidate copies, event storage and exact proposal approvals. See its [implementation notes](../relay/docs/ARCHITECTURE.md) and [validation record](../relay/docs/VALIDATION.md). The proposed sprint scheduler would add dependencies, explicit worker capacity and one writer per candidate. Process access and approved commands stay enforced at the runner boundary.
+## Why Isolated Workspaces + Deterministic Verification
 
-## Delivery assurance in v0.2
+- Writing seats (**The Magician**, **The Sun**) run with full native tool access inside ephemeral `workspace="share"` workspaces, so real repository dependencies (`node_modules`, `.venv`, Cargo/Go caches) and surgical diffs work out of the box.
+- Before any candidate reaches **Judgment**, the workflow engine applies the patch in a clean detached git worktree, computes the exact `tree_fingerprint`, executes `checks.full` directly (`shell=False`), audits every touched diff header against `classify_path_risk`, and writes check outcomes into SQLite.
+- **Judgment** runs as a fresh-context read-only `research` agent. Even if Judgment returns `verdict: "complete"`, `assemble_evidence()` downgrades any criterion to `"insufficient"` if its mapped check is missing, mutated the workspace, or failed on that exact candidate tree hash.
 
-```mermaid
-flowchart TD
-    B["Empress · criteria and evidence plan"] --> P{"Brief ready?"}
-    P -->|Question| Q["Owner · product guidance"]
-    Q --> B
-    P -->|Coverage gap| H["Blocked · show gap"]
-    P -->|Ready| M["Magician · isolated candidate"]
-    M --> C["Relay · run configured checks"]
-    C -->|Successful| J["Judgment · assess each criterion"]
-    J -->|Supported| E["Evidence for exact revision"]
-    C -->|Needs repair| M
-    J -->|Needs repair| M
-    J -->|Insufficient| H
-```
+## Tier 3 Sequential Integration Gate
 
-The brief binds the recorded guidance, original snapshot, configured checks, and criteria. Repairs retain the brief. New owner guidance requires a new brief and invalidates pending proposal approvals. When a criterion cites a configured check, Relay links the recorded result by check number. Judgment must supply evidence for every criterion. Ready still means a candidate for inspection.
-
-## Proposed parallel sprint ticket loop
-
-In the proposed Club mode, drafting checks can start before implementation finishes. The review applies to the revision that the checks actually ran against. A material product decision or policy gate pauses the affected ticket. Independent ready work stays eligible.
-
-```mermaid
-flowchart TD
-    B["Empress · prepare criteria"] --> M["Magician · candidate patch"]
-    B --> S["Sun · checks and edge cases"]
-    M --> P{"Relay · allowed change?"}
-    P -->|Approval required| F["Fool · exact decision"]
-    F -->|Approved and current| V["Sandbox · verify revision"]
-    F -->|Rejected or stale| H["Ticket paused"]
-    P -->|Allowed| V
-    S --> V
-    V -->|Failed with budget left| M
-    V -->|Passed| J["Judgment · independent review"]
-    V -->|Repair limit reached| H
-    J -->|Needs scoped repair| M
-    J -->|Decision needed| I["Justice · gathering"]
-    J -->|Review complete| O["Ready for inspection"]
-```
-
-The runner validates policy before applying a protected change. Proposed checks from an agent go through the same policy as other changes. A changed revision invalidates the corresponding old evidence in Empress mode. Final integration and deployment are separate owner workflows.
-
-## Handoff at a checkpoint
-
-```mermaid
-sequenceDiagram
-    participant C as Claude
-    participant R as Relay
-    participant X as Codex
-    C-->>R: Explicit usage limit
-    R->>R: Persist checkpoint and end active turn
-    R->>X: Send goal, diff, checks and next step
-    X-->>R: Return bounded change proposal
-    R->>R: Apply under policy and verify
-    R->>C: Once available, review backup delta
-    C-->>R: Review findings and remaining work
-```
-
-The receiver gets the objective, acceptance criteria, base and candidate identifiers, focused diff, check results, open findings, and next action. A handoff waits until the previous worker stops. Unknown quota resets remain queued for a user retry. If the backup completes implementation while the primary is unavailable, independent review stays pending.
+Parallel workers never write to the same branch. `validate_sprint_dag()` splits tickets with overlapping `ownedPaths` into separate waves. After parallel waves complete, `integrate_sprint_patches()` creates a clean integration branch (`tarot/sprint-<id>`), applies verified patches one commit at a time in topological order, isolates any conflicting ticket cleanly without corrupting already-applied commits, and re-runs `checks.full` on the combined tree.
