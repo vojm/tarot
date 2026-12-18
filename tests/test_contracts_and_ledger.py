@@ -264,6 +264,28 @@ class ContractsAndLedgerTests(unittest.TestCase):
             stop2 = evaluate_stop({"conversationId": "conv-1", "terminationReason": "NO_TOOL_CALL"}, db_path=db)
             self.assertEqual(stop2["decision"], "allow")
 
+    def test_pure_python_json_ledger_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "repo"
+            ws.mkdir()
+            db = Path(tmp) / "ledger.sqlite"
+            ledger = EvidenceLedger(db_path=db, force_json=True)
+            self.assertEqual(ledger.backend, "json")
+            rid = ledger.start_run(str(ws), "ticket", 1, "Token sk-1234567890abcdef", "base0", conversation_id="conv-json")
+            self.assertTrue(ledger.is_active_conversation("conv-json"))
+            self.assertNotIn("sk-1234567890abcdef", ledger.get_run(rid)["objective"])
+            ledger.record_check(
+                str(ws),
+                {"checkNumber": 1, "command": ["python", "-V"], "exitCode": 0, "treeHash": "tree1", "mutatedWorkspace": False},
+                run_id=rid,
+            )
+            checks = ledger.latest_checks_for_tree(str(ws), "tree1")
+            self.assertEqual(len(checks), 1)
+            self.assertEqual(checks[0]["exitCode"], 0)
+            ledger.update_run(rid, "ready", candidate_tree_hash="tree1")
+            self.assertFalse(ledger.is_active_conversation("conv-json"))
+            ledger.close()
+
 
 if __name__ == "__main__":
     unittest.main()
